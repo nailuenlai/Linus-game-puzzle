@@ -73,7 +73,7 @@ export function clearAllProgressForPuzzle(puzzleId: string): void {
     const toRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith(prefix)) {
+      if (k?.startsWith(prefix)) {
         toRemove.push(k);
       }
     }

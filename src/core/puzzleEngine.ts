@@ -212,7 +212,9 @@ export async function createPuzzleSession(
     [indices[i], indices[j]] = [indices[j], indices[i]];
   }
   const orderMap = new Map<number, number>();
-  indices.forEach((pieceId, orderIdx) => orderMap.set(pieceId, orderIdx));
+  indices.forEach((pieceId, orderIdx) => {
+    orderMap.set(pieceId, orderIdx);
+  });
 
   const pieces: PuzzlePiece[] = [];
   const colorInputs: Array<{

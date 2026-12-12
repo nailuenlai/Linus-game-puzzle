@@ -9,9 +9,16 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test:unit": "vitest run"
+    "lint": "biome lint .",
+    "test:unit": "vitest run tests/core.test.ts",
+    "test:contract": "vitest run tests/build-contract.test.ts",
+    "test:e2e": "playwright test",
+    "check": "npm run typecheck && npm run lint && npm run test:unit && npm run build && npm run test:contract && npm run test:e2e"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
     "vitest": "^3.0.5"

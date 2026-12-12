@@ -240,7 +240,7 @@ export class DragOverlay {
       }
 
       // Cubic ease-out
-      const ease = 1 - Math.pow(1 - rawT, 3);
+      const ease = 1 - (1 - rawT) ** 3;
       const x = f.fromX + (f.toX - f.fromX) * ease;
       const y = f.fromY + (f.toY - f.fromY) * ease;
       const cellW = f.fromCellW + (f.toCellW - f.fromCellW) * ease;

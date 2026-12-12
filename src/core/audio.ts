@@ -32,7 +32,7 @@ class SoundEngine {
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
     if (!this.ctx) this.unlock();
-    if (!this.ctx || this.ctx.state !== 'running') return null;
+    if (this.ctx?.state !== 'running') return null;
     return this.ctx;
   }
 

@@ -1,6 +1,10 @@
-export const ART_CACHE_PREFIX = 'puzzle-builtin-art-';
-export const SHELL_CACHE_PREFIX = 'puzzle-shell-';
-export const FONT_CACHE_PREFIX = 'puzzle-fonts-';
+import {
+  ART_CACHE_PREFIX,
+  FONT_CACHE_PREFIX,
+  SHELL_CACHE_PREFIX,
+} from './cacheConstants';
+
+export { ART_CACHE_PREFIX, FONT_CACHE_PREFIX, SHELL_CACHE_PREFIX };
 
 export interface CacheStorageStats {
   supported: boolean;

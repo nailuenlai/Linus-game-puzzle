@@ -1,16 +1,13 @@
 import { soundEngine } from './core/audio';
 import {
   clearOfflineCaches,
-  getCacheStorageStats,
   isUrlCached,
   registerOfflineServiceWorker,
 } from './core/offlineManager';
 import {
-  MAX_STORED_PHOTOS,
   clearAllStoredPhotos,
   deleteStoredPhoto,
   formatBytes,
-  getPhotoStorageStats,
   getStoredPhoto,
   listStoredPhotos,
   saveUploadedPhoto,
@@ -40,6 +37,7 @@ import {
 import type { DifficultyOption, PuzzleDefinition, PuzzlePiece, ViewMode } from './core/types';
 import { BoardRenderer } from './ui/boardRenderer';
 import { DragOverlay } from './ui/dragOverlay';
+import { GalleryModal } from './ui/galleryModal';
 import { MagnifierPopup } from './ui/magnifier';
 import { PipRenderer } from './ui/pipRenderer';
 import { TableView } from './ui/tableView';
@@ -90,19 +88,6 @@ export class PuzzleApp {
   private guideBtn: HTMLButtonElement;
   private soundBtn: HTMLButtonElement;
   private galleryBtn: HTMLButtonElement;
-  private galleryModalEl: HTMLElement;
-  private galleryGridEl: HTMLElement;
-  private myPhotosGridEl: HTMLElement;
-  private myPhotosEmptyEl: HTMLElement;
-  private myPhotosQuotaPillEl: HTMLElement;
-  private difficultyRowEl: HTMLElement;
-  private customPhotoInput: HTMLInputElement;
-  private offlineStatusBadgeEl: HTMLElement;
-  private storageMeterFillEl: HTMLElement;
-  private storagePhotosValEl: HTMLElement;
-  private storageCacheValEl: HTMLElement;
-  private clearPhotosBtn: HTMLButtonElement;
-  private clearCacheBtn: HTMLButtonElement;
   private victoryModalEl: HTMLElement;
   private victoryThumbEl: HTMLImageElement;
   private victoryStatsEl: HTMLElement;
@@ -115,6 +100,7 @@ export class PuzzleApp {
   private dragOverlay: DragOverlay;
   private magnifier: MagnifierPopup;
   private tableView: TableView;
+  private galleryModal: GalleryModal;
 
   private session: PuzzleSession | null = null;
   private currentPuzzle: PuzzleDefinition =
@@ -122,7 +108,6 @@ export class PuzzleApp {
   private currentDifficulty: DifficultyOption =
     DIFFICULTIES.find((d) => d.id === DEFAULT_DIFFICULTY_ID) ?? DIFFICULTIES[1];
   private activePhotoObjectUrl: string | null = null;
-  private galleryThumbUrls: string[] = [];
   private view: ViewMode = 'table';
   private showGuide = true;
   private elapsedMs = 0;
@@ -149,19 +134,6 @@ export class PuzzleApp {
     this.guideBtn = this.mustGet('#guide-btn');
     this.soundBtn = this.mustGet('#sound-btn');
     this.galleryBtn = this.mustGet('#gallery-btn');
-    this.galleryModalEl = this.mustGet('#gallery-modal');
-    this.galleryGridEl = this.mustGet('#gallery-grid');
-    this.myPhotosGridEl = this.mustGet('#my-photos-grid');
-    this.myPhotosEmptyEl = this.mustGet('#my-photos-empty');
-    this.myPhotosQuotaPillEl = this.mustGet('#my-photos-quota-pill');
-    this.difficultyRowEl = this.mustGet('#difficulty-row');
-    this.customPhotoInput = this.mustGet('#custom-photo-input');
-    this.offlineStatusBadgeEl = this.mustGet('#offline-status-badge');
-    this.storageMeterFillEl = this.mustGet('#storage-meter-fill');
-    this.storagePhotosValEl = this.mustGet('#storage-photos-val');
-    this.storageCacheValEl = this.mustGet('#storage-cache-val');
-    this.clearPhotosBtn = this.mustGet('#clear-photos-btn');
-    this.clearCacheBtn = this.mustGet('#clear-cache-btn');
     this.victoryModalEl = this.mustGet('#victory-modal');
     this.victoryThumbEl = this.mustGet('#victory-thumb');
     this.victoryStatsEl = this.mustGet('#victory-stats');
@@ -201,6 +173,62 @@ export class PuzzleApp {
         },
       },
     });
+    this.galleryModal = new GalleryModal({
+      modalEl: this.mustGet('#gallery-modal'),
+      closeBtnEl: this.mustGet('#gallery-close-btn'),
+      galleryGridEl: this.mustGet('#gallery-grid'),
+      myPhotosGridEl: this.mustGet('#my-photos-grid'),
+      myPhotosEmptyEl: this.mustGet('#my-photos-empty'),
+      myPhotosQuotaPillEl: this.mustGet('#my-photos-quota-pill'),
+      difficultyRowEl: this.mustGet('#difficulty-row'),
+      customPhotoInput: this.mustGet('#custom-photo-input'),
+      offlineStatusBadgeEl: this.mustGet('#offline-status-badge'),
+      storageMeterFillEl: this.mustGet('#storage-meter-fill'),
+      storagePhotosValEl: this.mustGet('#storage-photos-val'),
+      storageCacheValEl: this.mustGet('#storage-cache-val'),
+      clearPhotosBtn: this.mustGet('#clear-photos-btn'),
+      clearCacheBtn: this.mustGet('#clear-cache-btn'),
+      restartBtn: this.mustGet('#restart-puzzle-btn'),
+      callbacks: {
+        getSelection: () => ({
+          puzzleId: this.currentPuzzle.id,
+          difficulty: this.currentDifficulty,
+        }),
+        onSelectDifficulty: (diff) => {
+          this.currentDifficulty = diff;
+          void this.loadPuzzle(this.currentPuzzle, diff, true);
+        },
+        onSelectBuiltin: (puzzle) => {
+          this.replaceActivePhotoObjectUrl(null);
+          void this.loadPuzzle(puzzle, this.currentDifficulty, true);
+        },
+        onSelectStoredPhoto: (photo) => {
+          const { def, objectUrl } = this.storedPhotoToDefinition(photo);
+          this.replaceActivePhotoObjectUrl(objectUrl);
+          void this.loadPuzzle(def, this.currentDifficulty, true);
+        },
+        onUploadPhoto: (file) => {
+          void this.handlePhotoUpload(file);
+        },
+        onDeleteStoredPhoto: (photoId) => {
+          void this.handleDeleteStoredPhoto(photoId);
+        },
+        onClearAllPhotos: () => {
+          void this.handleClearAllPhotos();
+        },
+        onClearOfflineCaches: () => {
+          void this.handleClearOfflineCaches();
+        },
+        onRestartPuzzle: () => {
+          clearProgress(this.currentPuzzle.id, this.currentDifficulty.id);
+          void this.loadPuzzle(this.currentPuzzle, this.currentDifficulty, false);
+          this.showToast('已重新洗牌開始');
+        },
+        onUnavailableOfflineClick: () => {
+          this.showToast('目前離線且此作品尚未快取，請改選「我的相簿」或已快取的作品');
+        },
+      },
+    });
   }
 
   private mustGet<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -217,19 +245,18 @@ export class PuzzleApp {
     this.syncOnlineStatusUI();
     window.addEventListener('online', () => {
       this.syncOnlineStatusUI();
-      if (this.galleryModalEl.classList.contains('is-open')) {
-        void this.renderGalleryModal();
+      if (this.galleryModal.isOpen()) {
+        void this.galleryModal.refresh();
       }
     });
     window.addEventListener('offline', () => {
       this.syncOnlineStatusUI();
       this.showToast('已切換為離線模式，相簿與已快取拼圖皆可遊玩');
-      if (this.galleryModalEl.classList.contains('is-open')) {
-        void this.renderGalleryModal();
+      if (this.galleryModal.isOpen()) {
+        void this.galleryModal.refresh();
       }
     });
 
-    // Restore user preferences
     const prefs = loadPrefs();
     if (typeof prefs.showGuide === 'boolean') {
       this.showGuide = prefs.showGuide;
@@ -242,7 +269,6 @@ export class PuzzleApp {
       if (foundDiff) this.currentDifficulty = foundDiff;
     }
 
-    // Resolve initial puzzle (supports offline restoration of IndexedDB saved photos!)
     const initialPuzzle = await this.resolveInitialPuzzle(prefs.lastPuzzleId);
 
     this.boardRenderer.setShowGuide(this.showGuide);
@@ -255,7 +281,7 @@ export class PuzzleApp {
 
     await this.loadPuzzle(initialPuzzle, this.currentDifficulty, true);
 
-    // Read-only state inspector for automated verification
+    // Read-only state inspector for Playwright E2E regression tests
     (window as unknown as Record<string, unknown>).__PUZZLE_DEBUG__ = {
       getState: () => ({
         view: this.view,
@@ -328,7 +354,6 @@ export class PuzzleApp {
       }
     }
 
-    // If offline and default built-in isn't cached yet, gracefully prefer a locally stored photo or cached artwork
     if (navigator.onLine === false) {
       const photos = await listStoredPhotos();
       if (photos.length > 0) {
@@ -351,18 +376,10 @@ export class PuzzleApp {
     this.activePhotoObjectUrl = nextUrl;
   }
 
-  private revokeGalleryThumbUrls(): void {
-    for (const u of this.galleryThumbUrls) {
-      URL.revokeObjectURL(u);
-    }
-    this.galleryThumbUrls = [];
-  }
-
   private syncOnlineStatusUI(): void {
     const isOffline = navigator.onLine === false;
     this.offlinePillEl.hidden = !isOffline;
-    this.offlineStatusBadgeEl.textContent = isOffline ? '離線模式中' : '離線就緒';
-    this.offlineStatusBadgeEl.classList.toggle('is-offline', isOffline);
+    this.galleryModal.syncOnlineStatus(isOffline);
   }
 
   private bindControls(): void {
@@ -410,40 +427,7 @@ export class PuzzleApp {
     });
 
     bindInstantButton(this.galleryBtn, () => {
-      this.openGalleryModal();
-    });
-
-    this.mustGet('#gallery-close-btn').addEventListener('click', () => {
-      this.closeGalleryModal();
-    });
-
-    this.galleryModalEl.addEventListener('click', (e) => {
-      if (e.target === this.galleryModalEl) {
-        this.closeGalleryModal();
-      }
-    });
-
-    this.mustGet('#restart-puzzle-btn').addEventListener('click', () => {
-      this.closeGalleryModal();
-      clearProgress(this.currentPuzzle.id, this.currentDifficulty.id);
-      void this.loadPuzzle(this.currentPuzzle, this.currentDifficulty, false);
-      this.showToast('已重新洗牌開始');
-    });
-
-    // Phone photo library upload -> auto 3:4 center-crop, WebP/JPEG compress, IndexedDB persist with LRU quota
-    this.customPhotoInput.addEventListener('change', () => {
-      const file = this.customPhotoInput.files?.[0];
-      this.customPhotoInput.value = '';
-      if (!file) return;
-      void this.handlePhotoUpload(file);
-    });
-
-    this.clearPhotosBtn.addEventListener('click', () => {
-      void this.handleClearAllPhotos();
-    });
-
-    this.clearCacheBtn.addEventListener('click', () => {
-      void this.handleClearOfflineCaches();
+      this.galleryModal.open();
     });
 
     this.mustGet('#victory-next-btn').addEventListener('click', () => {
@@ -464,7 +448,7 @@ export class PuzzleApp {
 
   private async handlePhotoUpload(file: File): Promise<void> {
     if (this.isLoading) return;
-    this.closeGalleryModal();
+    this.galleryModal.close();
     this.setLoading(true, '正在壓縮相簿圖片並建立離線底圖…');
 
     try {
@@ -500,7 +484,7 @@ export class PuzzleApp {
       await this.loadPuzzle(fallback, this.currentDifficulty, true);
     }
 
-    await this.renderGalleryModal();
+    await this.galleryModal.refresh();
     this.showToast('已刪除該張相簿底圖與進度');
   }
 
@@ -517,7 +501,7 @@ export class PuzzleApp {
       await this.loadPuzzle(fallback, this.currentDifficulty, true);
     }
 
-    await this.renderGalleryModal();
+    await this.galleryModal.refresh();
     this.showToast(`已清空 ${removed} 張相簿圖片與進度`);
   }
 
@@ -527,7 +511,6 @@ export class PuzzleApp {
     if (res.preservedShellBecauseOffline) {
       this.showToast('已清除內建圖快取（離線中保留程式本體）');
     } else if (navigator.onLine !== false) {
-      // Re-register SW right away so offline readiness stays fresh
       await registerOfflineServiceWorker();
       this.showToast(
         res.clearedCount > 0 ? '已清除離線快取並重新同步' : '目前沒有可清除的快取'
@@ -536,7 +519,7 @@ export class PuzzleApp {
       this.showToast('已清除暫存快取');
     }
 
-    await this.renderGalleryModal();
+    await this.galleryModal.refresh();
   }
 
   private async playNextAvailablePuzzle(): Promise<void> {
@@ -556,7 +539,7 @@ export class PuzzleApp {
           return;
         }
       }
-      this.openGalleryModal();
+      this.galleryModal.open();
       return;
     }
 
@@ -1105,22 +1088,9 @@ export class PuzzleApp {
 
   private isModalOpen(): boolean {
     return (
-      this.galleryModalEl.classList.contains('is-open') ||
+      this.galleryModal.isOpen() ||
       this.victoryModalEl.classList.contains('is-open')
     );
-  }
-
-  private openGalleryModal(): void {
-    triggerAllPointerResets();
-    void this.renderGalleryModal();
-    this.galleryModalEl.classList.add('is-open');
-    this.galleryModalEl.setAttribute('aria-hidden', 'false');
-  }
-
-  private closeGalleryModal(): void {
-    this.galleryModalEl.classList.remove('is-open');
-    this.galleryModalEl.setAttribute('aria-hidden', 'true');
-    this.revokeGalleryThumbUrls();
   }
 
   private openVictoryModal(): void {
@@ -1139,169 +1109,6 @@ export class PuzzleApp {
   private closeVictoryModal(): void {
     this.victoryModalEl.classList.remove('is-open');
     this.victoryModalEl.setAttribute('aria-hidden', 'true');
-  }
-
-  private async renderGalleryModal(): Promise<void> {
-    this.syncOnlineStatusUI();
-    this.revokeGalleryThumbUrls();
-
-    // 1. Difficulty chips
-    this.difficultyRowEl.innerHTML = '';
-    for (const diff of DIFFICULTIES) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `diff-chip ${diff.id === this.currentDifficulty.id ? 'is-active' : ''}`;
-      btn.textContent = `${diff.label} (${diff.cols}×${diff.rows})`;
-      btn.addEventListener('click', () => {
-        if (diff.id === this.currentDifficulty.id) return;
-        this.currentDifficulty = diff;
-        this.closeGalleryModal();
-        void this.loadPuzzle(this.currentPuzzle, diff, true);
-      });
-      this.difficultyRowEl.appendChild(btn);
-    }
-
-    // 2. Stored "My Photos" library from IndexedDB
-    const storedPhotos = await listStoredPhotos();
-    this.myPhotosQuotaPillEl.textContent = `${storedPhotos.length} / ${MAX_STORED_PHOTOS} 張`;
-    this.myPhotosGridEl.innerHTML = '';
-    this.myPhotosEmptyEl.hidden = storedPhotos.length > 0;
-
-    for (const photo of storedPhotos) {
-      const saved = loadProgress(photo.id, this.currentDifficulty.id);
-      const placedCount = saved?.placedIds.length ?? 0;
-      const total = this.currentDifficulty.total;
-      const isSelected = photo.id === this.currentPuzzle.id;
-      const thumbUrl = URL.createObjectURL(photo.thumbBlob);
-      this.galleryThumbUrls.push(thumbUrl);
-
-      const wrap = document.createElement('div');
-      wrap.className = 'photo-card-wrap';
-
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `artwork-card ${isSelected ? 'is-selected' : ''}`;
-      card.dataset.photoId = photo.id;
-      card.innerHTML = `
-        <div class="artwork-thumb-wrap">
-          <img src="${thumbUrl}" alt="${photo.title}" />
-          ${
-            placedCount > 0
-              ? `<span class="artwork-progress-badge">${
-                  placedCount >= total ? '已完成' : `${placedCount}/${total}`
-                }</span>`
-              : ''
-          }
-          <span class="artwork-offline-badge">離線可用</span>
-        </div>
-        <div class="artwork-meta">
-          <strong>${photo.title}</strong>
-          <span>${formatBytes(photo.byteSize)}</span>
-        </div>
-      `;
-      card.addEventListener('click', () => {
-        const { def, objectUrl } = this.storedPhotoToDefinition(photo);
-        this.replaceActivePhotoObjectUrl(objectUrl);
-        this.closeGalleryModal();
-        void this.loadPuzzle(def, this.currentDifficulty, true);
-      });
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'photo-delete-btn';
-      delBtn.dataset.deletePhotoId = photo.id;
-      delBtn.setAttribute('aria-label', `刪除 ${photo.title}`);
-      delBtn.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
-          <line x1="18" y1="6" x2="6" y2="18" />
-          <line x1="6" y1="6" x2="18" y2="18" />
-        </svg>
-      `;
-      delBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        void this.handleDeleteStoredPhoto(photo.id);
-      });
-
-      wrap.appendChild(card);
-      wrap.appendChild(delBtn);
-      this.myPhotosGridEl.appendChild(wrap);
-    }
-
-    // 3. Built-in gallery artworks (showing offline cache status without pre-fetching when offline)
-    const isOffline = navigator.onLine === false;
-    const cachedFlags = await Promise.all(
-      BUILTIN_PUZZLES.map((p) => isUrlCached(p.imageUrl))
-    );
-
-    this.galleryGridEl.innerHTML = '';
-    BUILTIN_PUZZLES.forEach((puzzle, idx) => {
-      const saved = loadProgress(puzzle.id, this.currentDifficulty.id);
-      const placedCount = saved?.placedIds.length ?? 0;
-      const total = this.currentDifficulty.total;
-      const isSelected = puzzle.id === this.currentPuzzle.id;
-      const isCached = cachedFlags[idx];
-      const unavailableOffline = isOffline && !isCached;
-
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `artwork-card ${isSelected ? 'is-selected' : ''} ${
-        unavailableOffline ? 'is-unavailable' : ''
-      }`;
-      card.innerHTML = `
-        <div class="artwork-thumb-wrap">
-          ${
-            unavailableOffline
-              ? ''
-              : `<img src="${puzzle.imageUrl}" alt="${puzzle.title}" crossorigin="anonymous" loading="lazy" />`
-          }
-          ${
-            placedCount > 0
-              ? `<span class="artwork-progress-badge">${
-                  placedCount >= total ? '已完成' : `${placedCount}/${total}`
-                }</span>`
-              : ''
-          }
-          ${
-            isCached
-              ? '<span class="artwork-offline-badge">離線可用</span>'
-              : unavailableOffline
-                ? '<span class="artwork-offline-badge is-needs-net">需連線</span>'
-                : ''
-          }
-        </div>
-        <div class="artwork-meta">
-          <strong>${puzzle.title}</strong>
-          <span>${puzzle.subtitle}</span>
-        </div>
-      `;
-      card.addEventListener('click', () => {
-        if (unavailableOffline) {
-          this.showToast('目前離線且此作品尚未快取，請改選「我的相簿」或已快取的作品');
-          return;
-        }
-        this.replaceActivePhotoObjectUrl(null);
-        this.closeGalleryModal();
-        void this.loadPuzzle(puzzle, this.currentDifficulty, true);
-      });
-      this.galleryGridEl.appendChild(card);
-    });
-
-    // 4. Storage & Offline Cache stats
-    const [photoStats, cacheStats] = await Promise.all([
-      getPhotoStorageStats(),
-      getCacheStorageStats(),
-    ]);
-
-    const ratio = Math.min(100, Math.round((photoStats.totalBytes / photoStats.maxBytes) * 100));
-    this.storageMeterFillEl.style.width = `${photoStats.totalBytes > 0 ? Math.max(4, ratio) : 0}%`;
-    this.storagePhotosValEl.textContent = `${photoStats.count} 張 · ${formatBytes(photoStats.totalBytes)}`;
-    this.storageCacheValEl.textContent = cacheStats.supported
-      ? `${formatBytes(cacheStats.totalCacheBytes)}${
-          cacheStats.runtimeArtCount > 0 ? `（含 ${cacheStats.runtimeArtCount} 張內建圖）` : ''
-        }`
-      : '不支援';
-    this.clearPhotosBtn.disabled = photoStats.count === 0;
-    this.clearCacheBtn.disabled = !cacheStats.supported || cacheStats.totalCacheBytes === 0;
   }
 
   private showToast(message: string): void {

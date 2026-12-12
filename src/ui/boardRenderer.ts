@@ -259,7 +259,7 @@ export class BoardRenderer {
         const t = Math.min(1, (now - fb.startTime) / fb.duration);
         // Gentle elastic settle pop: 1 -> 1.045 -> 1
         const pop = 1 + Math.sin(t * Math.PI) * 0.048 * (1 - t * 0.35);
-        const glowAlpha = Math.pow(1 - t, 1.5);
+        const glowAlpha = (1 - t) ** 1.5;
         this.drawPlacedPiece(ctx, piece, boardX, boardY, cellW, cellH, pop, glowAlpha);
       }
     }
