@@ -1,0 +1,26 @@
+{
+  "name": "手織桌畔拼圖",
+  "short_name": "桌畔拼圖",
+  "description": "適合小螢幕手機直式遊玩的離線雙桌拼圖遊戲，支援從手機相簿上傳圖片並離線暢玩。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2ECE1",
+  "theme_color": "#EFE8DC",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

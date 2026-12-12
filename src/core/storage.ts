@@ -66,3 +66,21 @@ export function clearProgress(puzzleId: string, difficultyId: string): void {
     // Ignore
   }
 }
+
+export function clearAllProgressForPuzzle(puzzleId: string): void {
+  try {
+    const prefix = `${PROGRESS_KEY_PREFIX}${puzzleId}::`;
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(prefix)) {
+        toRemove.push(k);
+      }
+    }
+    for (const k of toRemove) {
+      localStorage.removeItem(k);
+    }
+  } catch {
+    // Ignore
+  }
+}

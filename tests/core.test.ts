@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { clusterPieceColors, rgbToHsl } from '../src/core/colorClustering';
 import { generateEdgeGrid } from '../src/core/jigsawGeometry';
+import { formatBytes, selectPhotosToEvict } from '../src/core/photoStore';
 
 describe('jigsawGeometry', () => {
   it('generates flat outer edges and complementary interior edges', () => {
@@ -77,5 +78,47 @@ describe('colorClustering', () => {
     // Distinct color families should map to different clusters
     expect(assignments.get(0)).not.toBe(assignments.get(4));
     expect(assignments.get(4)).not.toBe(assignments.get(8));
+  });
+});
+
+describe('photoStore LRU quota & formatting', () => {
+  it('evicts least-recently-played photos when exceeding count limit while protecting current photo', () => {
+    const records = Array.from({ length: 10 }, (_, i) => ({
+      id: `photo-${i}`,
+      title: `Photo ${i}`,
+      lastPlayedAt: 1000 + i * 100,
+      byteSize: 200_000,
+    }));
+
+    // Protect photo-0 even though it has the oldest timestamp
+    const evicted = selectPhotosToEvict(records, {
+      protectedId: 'photo-0',
+      maxCount: 8,
+      maxBytes: 15 * 1024 * 1024,
+    });
+
+    expect(evicted.map((e) => e.id)).toEqual(['photo-1', 'photo-2']);
+  });
+
+  it('evicts photos when total byte budget is exceeded', () => {
+    const records = [
+      { id: 'old', title: 'Old', lastPlayedAt: 100, byteSize: 6_000_000 },
+      { id: 'mid', title: 'Mid', lastPlayedAt: 200, byteSize: 6_000_000 },
+      { id: 'new', title: 'New', lastPlayedAt: 300, byteSize: 6_000_000 },
+    ];
+
+    const evicted = selectPhotosToEvict(records, {
+      protectedId: 'new',
+      maxCount: 8,
+      maxBytes: 12_000_000,
+    });
+
+    expect(evicted.map((e) => e.id)).toEqual(['old']);
+  });
+
+  it('formats byte sizes cleanly', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(184 * 1024)).toBe('184 KB');
+    expect(formatBytes(2.5 * 1024 * 1024)).toBe('2.5 MB');
   });
 });

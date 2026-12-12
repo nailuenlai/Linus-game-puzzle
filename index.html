@@ -7,8 +7,12 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="桌畔拼圖" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="theme-color" content="#EFE8DC" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
     <title>手織桌畔拼圖 — 行動直式雙桌拼圖遊戲</title>
     <meta
       name="description"
@@ -48,6 +52,7 @@
         <div class="header-center">
           <h1 id="header-title" class="header-title">九份山城黃昏</h1>
           <span id="header-progress" class="progress-badge" aria-live="polite">0 / 24</span>
+          <span id="offline-pill" class="offline-pill" aria-live="polite" hidden>離線</span>
         </div>
 
         <div class="header-actions">
@@ -197,11 +202,11 @@
         </div>
       </div>
 
-      <!-- Gallery & Difficulty Modal -->
+      <!-- Gallery, My Photos & Offline Storage Modal -->
       <div id="gallery-modal" class="modal-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="gallery-modal-title">
         <div class="modal-sheet">
           <div class="modal-header">
-            <h2 id="gallery-modal-title">選擇拼圖與難度</h2>
+            <h2 id="gallery-modal-title">選圖・我的相簿・離線管理</h2>
             <button id="gallery-close-btn" type="button" class="modal-close" aria-label="關閉">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
                 <line x1="18" y1="6" x2="6" y2="18" />
@@ -210,26 +215,82 @@
             </button>
           </div>
           <div class="modal-body scroll-y">
+            <!-- Primary Phone Photo Picker CTA -->
+            <div class="modal-section">
+              <label class="upload-photo-cta">
+                <input id="custom-photo-input" type="file" accept="image/*" hidden />
+                <span class="upload-cta-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                    <circle cx="8.5" cy="8.5" r="1.6" />
+                    <path d="m21 15-4.5-4.5a2 2 0 0 0-2.8 0L6 18" />
+                  </svg>
+                </span>
+                <span class="upload-cta-text">
+                  <strong>從手機相簿選擇底圖</strong>
+                  <small>自動置中裁切 3:4 並壓縮存於本機，離線也能玩</small>
+                </span>
+              </label>
+            </div>
+
+            <!-- Saved My Photos Library (IndexedDB) -->
+            <div id="my-photos-section" class="modal-section">
+              <div class="section-header-row">
+                <div class="section-label">我的相簿（本機離線保存）</div>
+                <span id="my-photos-quota-pill" class="section-pill">0 / 8 張</span>
+              </div>
+              <div id="my-photos-grid" class="gallery-grid"></div>
+              <p id="my-photos-empty" class="my-photos-empty">
+                尚未匯入相簿照片，點上方按鈕即可將手機相簿圖片變成專屬拼圖底圖。
+              </p>
+            </div>
+
+            <!-- Difficulty Selector -->
             <div class="modal-section">
               <div class="section-label">片數難度（直式比例）</div>
               <div id="difficulty-row" class="difficulty-row"></div>
             </div>
 
+            <!-- Built-in Gallery -->
             <div class="modal-section">
-              <div class="section-label">精選畫廊</div>
+              <div class="section-header-row">
+                <div class="section-label">精選畫廊（點開即自動快取）</div>
+              </div>
               <div id="gallery-grid" class="gallery-grid"></div>
             </div>
 
-            <div class="modal-section modal-footer-actions">
-              <label class="upload-photo-btn">
-                <input id="custom-photo-input" type="file" accept="image/*" hidden />
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="17 8 12 3 7 8" />
-                  <line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
-                <span>上傳自己的照片</span>
-              </label>
+            <!-- Storage & Offline Cache Management -->
+            <div class="modal-section">
+              <div class="storage-panel">
+                <div class="storage-header">
+                  <span class="section-label storage-title">儲存空間與離線快取</span>
+                  <span id="offline-status-badge" class="status-pill">離線就緒</span>
+                </div>
+                <div class="storage-meter" aria-hidden="true">
+                  <div id="storage-meter-fill" class="storage-meter-fill"></div>
+                </div>
+                <div class="storage-rows">
+                  <div class="storage-row">
+                    <span>我的相簿底圖（上限 8 張 / 15 MB）</span>
+                    <strong id="storage-photos-val">0 KB</strong>
+                  </div>
+                  <div class="storage-row">
+                    <span>離線快取（程式本體＋已開內建圖）</span>
+                    <strong id="storage-cache-val">0 KB</strong>
+                  </div>
+                </div>
+                <div class="storage-actions">
+                  <button id="clear-photos-btn" type="button" class="danger-outline-btn">
+                    清空自選相簿
+                  </button>
+                  <button id="clear-cache-btn" type="button" class="secondary-outline-btn">
+                    清除離線快取
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="modal-section">
               <button id="restart-puzzle-btn" type="button" class="secondary-action-btn">
                 重新開始目前拼圖
               </button>
