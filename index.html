@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="theme-color" content="#EFE8DC" />
+    <title>手織桌畔拼圖 — 行動直式雙桌拼圖遊戲</title>
+    <meta
+      name="description"
+      content="專為小螢幕手機直式遊玩設計的網頁拼圖遊戲：雙桌切換、2D 攤開碎片桌、只看邊框與自動色系分頁、手指防遮擋偏移、長按高解析放大鏡與寬鬆磁吸回饋。"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23C95A36'/%3E%3Cpath d='M18 20h10a5 5 0 1 1 8 0h10v10a5 5 0 1 1 0 8v10H36a5 5 0 1 0-8 0H18V38a5 5 0 1 0 0-8V20z' fill='%23FAF4EA'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Top Minimal Header -->
+      <header id="top-bar" class="top-bar">
+        <button
+          id="gallery-btn"
+          type="button"
+          class="icon-pill"
+          aria-label="選擇拼圖與難度"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+          <span>選圖</span>
+        </button>
+
+        <div class="header-center">
+          <h1 id="header-title" class="header-title">九份山城黃昏</h1>
+          <span id="header-progress" class="progress-badge" aria-live="polite">0 / 24</span>
+        </div>
+
+        <div class="header-actions">
+          <button
+            id="guide-btn"
+            type="button"
+            class="icon-btn is-active"
+            aria-label="顯示或隱藏底圖參考"
+            aria-pressed="true"
+            title="底圖參考"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+          <button
+            id="sound-btn"
+            type="button"
+            class="icon-btn"
+            aria-label="音效開關"
+            aria-pressed="true"
+            title="音效"
+          >
+            <svg class="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M19 5a9.5 9.5 0 0 1 0 14" />
+            </svg>
+            <svg class="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <line x1="22" y1="9" x2="16" y2="15" />
+              <line x1="16" y1="9" x2="22" y2="15" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dual Full-Screen Stage (Board View ⇄ Piece Table View) -->
+      <main id="stage" class="stage" data-view="table">
+        <!-- View 1: Puzzle Board View -->
+        <section id="board-view" class="view-panel board-view" aria-label="拼圖盤面">
+          <div id="board-stage" class="board-stage">
+            <canvas id="board-canvas"></canvas>
+          </div>
+        </section>
+
+        <!-- View 2: 2D Piece Table View -->
+        <section id="table-view" class="view-panel table-view" aria-label="碎片桌">
+          <!-- Top Filter Toolbar: Edge Filter + Auto Color Tabs -->
+          <div id="filter-bar" class="filter-bar">
+            <button
+              id="edge-filter-btn"
+              type="button"
+              class="edge-filter-btn"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="14" height="14" rx="2.5" stroke-dasharray="3 2" />
+                <path d="M3 7V5.5A2.5 2.5 0 0 1 5.5 3H7M13 3h1.5A2.5 2.5 0 0 1 17 5.5V7M17 13v1.5a2.5 2.5 0 0 1-2.5 2.5H13M7 17H5.5A2.5 2.5 0 0 1 3 14.5V13" stroke-dasharray="none" stroke-width="2.1" />
+              </svg>
+              <span>只看邊框</span>
+              <span id="edge-filter-count" class="edge-count">0</span>
+            </button>
+
+            <div class="filter-divider" aria-hidden="true"></div>
+
+            <div
+              id="color-tabs"
+              class="color-tabs scroll-x"
+              role="group"
+              aria-label="色系篩選"
+            ></div>
+          </div>
+
+          <!-- 2D Spread Piece Area (vertical scroll only when overflowing) -->
+          <div id="piece-table-scroll" class="piece-table-scroll scroll-y">
+            <div id="piece-grid" class="piece-grid"></div>
+            <div id="table-empty" class="table-empty" aria-live="polite">
+              <p class="table-empty-title">此篩選條件下沒有剩餘碎片</p>
+              <p class="table-empty-sub">可關閉邊框開關或切換其他色系分頁</p>
+              <button id="reset-filter-btn" type="button" class="reset-filter-btn">
+                顯示全部碎片
+              </button>
+            </div>
+          </div>
+
+          <!-- Corner PiP Mini-Board -->
+          <button
+            id="pip-card"
+            type="button"
+            class="pip-card"
+            aria-label="盤面縮圖，點擊前往拼圖盤面"
+          >
+            <canvas id="pip-canvas"></canvas>
+            <span id="pip-count" class="pip-count">0/24</span>
+          </button>
+        </section>
+      </main>
+
+      <!-- Fixed Bottom Dual-Table Switch Dock -->
+      <nav id="bottom-dock" class="bottom-dock" aria-label="視角切換">
+        <div class="dock-segmented" role="tablist">
+          <div id="dock-indicator" class="dock-indicator" aria-hidden="true"></div>
+          <button
+            id="dock-board-btn"
+            type="button"
+            role="tab"
+            class="dock-tab"
+            aria-selected="false"
+            aria-controls="board-view"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <path d="M9 3v18M15 3v18M3 9h18M3 15h18" opacity="0.45" />
+            </svg>
+            <span>拼圖盤面</span>
+          </button>
+          <button
+            id="dock-table-btn"
+            type="button"
+            role="tab"
+            class="dock-tab is-active"
+            aria-selected="true"
+            aria-controls="table-view"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 4h4a2 2 0 0 1 2 2v4a2 2 0 1 0 0 4v4a2 2 0 0 1-2 2h-4a2 2 0 1 0-4 0H6a2 2 0 0 1-2-2v-4a2 2 0 1 1 0-4V6a2 2 0 0 1 2-2h4a2 2 0 1 1 4 0Z" />
+            </svg>
+            <span>碎片桌</span>
+            <span id="dock-table-count" class="dock-count">24</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Full-Screen Cross-View Drag Layer -->
+      <canvas id="drag-canvas" class="drag-canvas" aria-hidden="true"></canvas>
+
+      <!-- High-Resolution Long-Press Magnifier -->
+      <div id="magnifier-popup" class="magnifier-popup" aria-hidden="true">
+        <div class="magnifier-lens">
+          <canvas id="magnifier-canvas"></canvas>
+        </div>
+        <div class="magnifier-meta">
+          <span id="magnifier-swatch" class="magnifier-swatch"></span>
+          <span id="magnifier-badge" class="magnifier-badge">邊框碎片</span>
+        </div>
+      </div>
+
+      <!-- Gallery & Difficulty Modal -->
+      <div id="gallery-modal" class="modal-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="gallery-modal-title">
+        <div class="modal-sheet">
+          <div class="modal-header">
+            <h2 id="gallery-modal-title">選擇拼圖與難度</h2>
+            <button id="gallery-close-btn" type="button" class="modal-close" aria-label="關閉">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+          <div class="modal-body scroll-y">
+            <div class="modal-section">
+              <div class="section-label">片數難度（直式比例）</div>
+              <div id="difficulty-row" class="difficulty-row"></div>
+            </div>
+
+            <div class="modal-section">
+              <div class="section-label">精選畫廊</div>
+              <div id="gallery-grid" class="gallery-grid"></div>
+            </div>
+
+            <div class="modal-section modal-footer-actions">
+              <label class="upload-photo-btn">
+                <input id="custom-photo-input" type="file" accept="image/*" hidden />
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+                <span>上傳自己的照片</span>
+              </label>
+              <button id="restart-puzzle-btn" type="button" class="secondary-action-btn">
+                重新開始目前拼圖
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Completion Celebration Modal -->
+      <div id="victory-modal" class="modal-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+        <div class="victory-card">
+          <button id="victory-close-btn" type="button" class="modal-close victory-close" aria-label="關閉">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+          <div class="victory-art-frame">
+            <img id="victory-thumb" src="" alt="完成的拼圖作品" />
+          </div>
+          <h2 id="victory-title">拼圖完成！</h2>
+          <p id="victory-stats" class="victory-stats"></p>
+          <div class="victory-actions">
+            <button id="victory-next-btn" type="button" class="primary-action-btn">
+              下一幅拼圖
+            </button>
+            <button id="victory-replay-btn" type="button" class="secondary-action-btn">
+              再玩一次
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Loading Indicator -->
+      <div id="loading-overlay" class="loading-overlay" aria-live="polite">
+        <div class="loading-card">
+          <div class="loading-spinner"></div>
+          <span>正在切割拼圖並分析色系…</span>
+        </div>
+      </div>
+
+      <!-- Subtle Toast -->
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

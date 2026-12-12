@@ -1,0 +1,19 @@
+{
+  "name": "linus-game-puzzle",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mobile-first portrait jigsaw puzzle game with dual-table switching, color tabs, touch offset, long-press magnifier, and magnetic snap.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}
