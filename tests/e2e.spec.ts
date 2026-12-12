@@ -4,6 +4,8 @@ interface DebugState {
   view: 'board' | 'table';
   puzzleId: string;
   isCustomPhoto: boolean;
+  difficultyId: string;
+  snapHintLevel: 'high' | 'medium' | 'low';
   totalPieces: number;
   placedCount: number;
   clusters: Array<{ id: number; name: string; hex: string }>;
@@ -11,6 +13,8 @@ interface DebugState {
   dragPhase: string | null;
   dragVisualCenter: { x: number; y: number } | null;
   inSnapZone: boolean;
+  snapHintActive: boolean;
+  boardMetrics: { cellW: number; cellH: number };
 }
 
 declare global {
@@ -403,5 +407,236 @@ test('mobile portrait puzzle E2E: layout, filters, magnifier, touch offset, snap
   });
 
   // Zero unexpected console/page errors across both online and offline flows!
+  expect(consoleErrors).toEqual([]);
+});
+
+test('magnetic snap hint switch (high/medium/low) and 96-piece (8x12) difficulty', async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', (err) => consoleErrors.push(String(err)));
+
+  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.waitForSelector('#piece-grid .piece-slot');
+
+  // Default snap hint level is high
+  expect(await page.evaluate(() => window.__PUZZLE_DEBUG__.getState().snapHintLevel)).toBe('high');
+
+  // Open modal and switch snap hint to 中 (medium: half distance)
+  await page.locator('#gallery-btn').dispatchEvent('pointerdown', {
+    pointerId: 30,
+    pointerType: 'touch',
+    button: 0,
+    bubbles: true,
+  });
+  await page.waitForSelector('#gallery-modal.is-open');
+  await page.locator('#snap-hint-row [data-snap-hint="medium"]').click();
+  await expect(page.locator('#snap-hint-desc')).toHaveText('提示距離縮短一半');
+  await page.click('#gallery-close-btn');
+
+  // Drag piece 0 to Board View and test medium hint threshold
+  const slot0 = page.locator('.piece-slot[data-piece-id="0"]');
+  await slot0.scrollIntoViewIfNeeded();
+  const box = (await slot0.boundingBox())!;
+  const sx = box.x + box.width / 2;
+  const sy = box.y + box.height / 2;
+
+  await page.evaluate(
+    ([x, y]) => {
+      const el = document.querySelector('.piece-slot[data-piece-id="0"]')!;
+      el.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 31,
+          pointerType: 'touch',
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+        })
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 31,
+          pointerType: 'touch',
+          clientX: x,
+          clientY: y - 70,
+          bubbles: true,
+        })
+      );
+    },
+    [sx, sy]
+  );
+  await page.waitForTimeout(350);
+
+  const { target, cellW } = await page.evaluate(() => ({
+    target: window.__PUZZLE_DEBUG__.getPieceTargetCenter(0)!,
+    cellW: window.__PUZZLE_DEBUG__.getState().boardMetrics.cellW,
+  }));
+
+  // At 0.30 * cellW: inside 0.42 snap zone, outside 0.21 medium hint zone
+  await page.evaluate(
+    ([tx, ty, dx]) => {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 31,
+          pointerType: 'touch',
+          clientX: tx + dx,
+          clientY: ty + 56,
+          bubbles: true,
+        })
+      );
+    },
+    [target.x, target.y, cellW * 0.3]
+  );
+  await page.waitForTimeout(40);
+  let state = await page.evaluate(() => window.__PUZZLE_DEBUG__.getState());
+  expect(state.inSnapZone).toBe(true);
+  expect(state.snapHintActive).toBe(false);
+
+  // At 0.15 * cellW: inside 0.21 medium hint zone
+  await page.evaluate(
+    ([tx, ty, dx]) => {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 31,
+          pointerType: 'touch',
+          clientX: tx + dx,
+          clientY: ty + 56,
+          bubbles: true,
+        })
+      );
+    },
+    [target.x, target.y, cellW * 0.15]
+  );
+  await page.waitForTimeout(40);
+  state = await page.evaluate(() => window.__PUZZLE_DEBUG__.getState());
+  expect(state.inSnapZone).toBe(true);
+  expect(state.snapHintActive).toBe(true);
+
+  // Cancel drag cleanly without placing piece 0
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new PointerEvent('pointercancel', {
+        pointerId: 31,
+        pointerType: 'touch',
+        clientX: 10,
+        clientY: 10,
+        bubbles: true,
+      })
+    );
+  });
+  await page.waitForTimeout(100);
+
+  // Switch snap hint to 低 (low: completely disabled)
+  await page.locator('#gallery-btn').dispatchEvent('pointerdown', {
+    pointerId: 32,
+    pointerType: 'touch',
+    button: 0,
+    bubbles: true,
+  });
+  await page.waitForSelector('#gallery-modal.is-open');
+  await page.locator('#snap-hint-row [data-snap-hint="low"]').click();
+  await expect(page.locator('#snap-hint-desc')).toHaveText('完全關閉提示');
+  await page.click('#gallery-close-btn');
+
+  // Switch back to table, drag piece 0 directly onto target center -> hint stays off, release still snaps!
+  await page.locator('#dock-table-btn').dispatchEvent('pointerdown', {
+    pointerId: 33,
+    pointerType: 'touch',
+    button: 0,
+    bubbles: true,
+  });
+  await page.waitForTimeout(350);
+  await slot0.scrollIntoViewIfNeeded();
+  const box2 = (await slot0.boundingBox())!;
+  await page.evaluate(
+    ([x, y]) => {
+      const el = document.querySelector('.piece-slot[data-piece-id="0"]')!;
+      el.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 34,
+          pointerType: 'touch',
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+        })
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 34,
+          pointerType: 'touch',
+          clientX: x,
+          clientY: y - 70,
+          bubbles: true,
+        })
+      );
+    },
+    [box2.x + box2.width / 2, box2.y + box2.height / 2]
+  );
+  await page.waitForTimeout(350);
+
+  const target2 = (await page.evaluate(() => window.__PUZZLE_DEBUG__.getPieceTargetCenter(0)))!;
+  await page.evaluate(
+    ([tx, ty]) => {
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 34,
+          pointerType: 'touch',
+          clientX: tx,
+          clientY: ty + 56,
+          bubbles: true,
+        })
+      );
+    },
+    [target2.x, target2.y]
+  );
+  await page.waitForTimeout(50);
+  state = await page.evaluate(() => window.__PUZZLE_DEBUG__.getState());
+  expect(state.inSnapZone).toBe(true);
+  expect(state.snapHintActive).toBe(false);
+
+  await page.evaluate(
+    ([tx, ty]) => {
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 34,
+          pointerType: 'touch',
+          clientX: tx,
+          clientY: ty + 56,
+          bubbles: true,
+        })
+      );
+    },
+    [target2.x, target2.y]
+  );
+  await page.waitForFunction(() => window.__PUZZLE_DEBUG__.getState().placedCount === 1);
+
+  // Select 96-piece (8x12) difficulty and verify persistence + piece count + edge count (36)
+  await page.locator('#gallery-btn').dispatchEvent('pointerdown', {
+    pointerId: 35,
+    pointerType: 'touch',
+    button: 0,
+    bubbles: true,
+  });
+  await page.waitForSelector('#gallery-modal.is-open');
+  await page.locator('#difficulty-row [data-difficulty-id="8x12"]').click();
+  await page.waitForFunction(
+    () =>
+      !document.querySelector('#loading-overlay')!.classList.contains('is-visible') &&
+      window.__PUZZLE_DEBUG__.getState().totalPieces === 96
+  );
+
+  await expect(page.locator('#piece-grid .piece-slot')).toHaveCount(96);
+  await expect(page.locator('#edge-filter-count')).toHaveText('36');
+  await expect(page.locator('#header-progress')).toHaveText('0 / 96');
+
+  // Reload to verify both 8x12 difficulty and low snap hint level persist
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(() => window.__PUZZLE_DEBUG__?.getState().totalPieces === 96);
+  const reloaded = await page.evaluate(() => window.__PUZZLE_DEBUG__.getState());
+  expect(reloaded.difficultyId).toBe('8x12');
+  expect(reloaded.snapHintLevel).toBe('low');
   expect(consoleErrors).toEqual([]);
 });

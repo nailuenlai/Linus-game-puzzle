@@ -18,7 +18,12 @@ import {
   BUILTIN_PUZZLES,
   DEFAULT_DIFFICULTY_ID,
   DEFAULT_PUZZLE_ID,
+  DEFAULT_SNAP_HINT_LEVEL,
   DIFFICULTIES,
+  SNAP_HINT_OPTIONS,
+  SNAP_RADIUS_RATIO,
+  isSnapHintLevel,
+  shouldShowSnapHint,
 } from './core/puzzles';
 import { createPuzzleSession, type PuzzleSession } from './core/puzzleEngine';
 import {
@@ -34,7 +39,13 @@ import {
   registerPointerResetHook,
   triggerAllPointerResets,
 } from './core/touchDefense';
-import type { DifficultyOption, PuzzleDefinition, PuzzlePiece, ViewMode } from './core/types';
+import type {
+  DifficultyOption,
+  PuzzleDefinition,
+  PuzzlePiece,
+  SnapHintLevel,
+  ViewMode,
+} from './core/types';
 import { BoardRenderer } from './ui/boardRenderer';
 import { DragOverlay } from './ui/dragOverlay';
 import { GalleryModal } from './ui/galleryModal';
@@ -47,7 +58,6 @@ const LONG_PRESS_MS = 270;
 const AUTO_SWITCH_DISTANCE_PX = 52;
 const EDGE_DWELL_MS = 250;
 const EDGE_ZONE_PX = 46;
-const SNAP_RADIUS_RATIO = 0.42; // 42% of board cell width (within 35%-45% spec)
 
 interface ActivePieceInteraction {
   pointerId: number;
@@ -62,6 +72,7 @@ interface ActivePieceInteraction {
   longPressTimer: number | null;
   edgeDwellTimer: number | null;
   inSnapZone: boolean;
+  snapHintActive: boolean;
 }
 
 interface SwipeState {
@@ -110,6 +121,7 @@ export class PuzzleApp {
   private activePhotoObjectUrl: string | null = null;
   private view: ViewMode = 'table';
   private showGuide = true;
+  private snapHintLevel: SnapHintLevel = DEFAULT_SNAP_HINT_LEVEL;
   private elapsedMs = 0;
   private lastTickTime = 0;
   private interaction: ActivePieceInteraction | null = null;
@@ -181,6 +193,8 @@ export class PuzzleApp {
       myPhotosEmptyEl: this.mustGet('#my-photos-empty'),
       myPhotosQuotaPillEl: this.mustGet('#my-photos-quota-pill'),
       difficultyRowEl: this.mustGet('#difficulty-row'),
+      snapHintRowEl: this.mustGet('#snap-hint-row'),
+      snapHintDescEl: this.mustGet('#snap-hint-desc'),
       customPhotoInput: this.mustGet('#custom-photo-input'),
       offlineStatusBadgeEl: this.mustGet('#offline-status-badge'),
       storageMeterFillEl: this.mustGet('#storage-meter-fill'),
@@ -193,10 +207,20 @@ export class PuzzleApp {
         getSelection: () => ({
           puzzleId: this.currentPuzzle.id,
           difficulty: this.currentDifficulty,
+          snapHintLevel: this.snapHintLevel,
         }),
         onSelectDifficulty: (diff) => {
           this.currentDifficulty = diff;
           void this.loadPuzzle(this.currentPuzzle, diff, true);
+        },
+        onSelectSnapHint: (level) => {
+          this.snapHintLevel = level;
+          savePrefs({ snapHintLevel: level });
+          soundEngine.playSwitch();
+          const opt = SNAP_HINT_OPTIONS.find((item) => item.id === level);
+          if (opt) {
+            this.showToast(`磁吸提示：${opt.label}（${opt.description}）`);
+          }
         },
         onSelectBuiltin: (puzzle) => {
           this.replaceActivePhotoObjectUrl(null);
@@ -264,6 +288,9 @@ export class PuzzleApp {
     if (typeof prefs.muted === 'boolean') {
       soundEngine.setMuted(prefs.muted);
     }
+    if (isSnapHintLevel(prefs.snapHintLevel)) {
+      this.snapHintLevel = prefs.snapHintLevel;
+    }
     if (prefs.lastDifficultyId) {
       const foundDiff = DIFFICULTIES.find((d) => d.id === prefs.lastDifficultyId);
       if (foundDiff) this.currentDifficulty = foundDiff;
@@ -288,6 +315,7 @@ export class PuzzleApp {
         puzzleId: this.currentPuzzle.id,
         isCustomPhoto: Boolean(this.currentPuzzle.isCustom),
         difficultyId: this.currentDifficulty.id,
+        snapHintLevel: this.snapHintLevel,
         totalPieces: this.session?.pieces.length ?? 0,
         placedCount: this.session?.pieces.filter((p) => p.placed).length ?? 0,
         clusters: this.session?.clusters ?? [],
@@ -297,6 +325,7 @@ export class PuzzleApp {
         dragPhase: this.interaction?.phase ?? null,
         dragVisualCenter: this.dragOverlay.getVisualCenter(),
         inSnapZone: this.interaction?.inSnapZone ?? false,
+        snapHintActive: this.interaction?.snapHintActive ?? false,
         boardMetrics: this.boardRenderer.getMetrics(),
       }),
       getPieceTargetCenter: (pieceId: number) => {
@@ -636,6 +665,7 @@ export class PuzzleApp {
       longPressTimer: null,
       edgeDwellTimer: null,
       inSnapZone: false,
+      snapHintActive: false,
     };
 
     interaction.longPressTimer = window.setTimeout(() => {
@@ -779,16 +809,19 @@ export class PuzzleApp {
     if (!visualCenter) return;
 
     const targetCenter = this.boardRenderer.getPieceTargetViewportCenter(act.piece);
-    const snapRadius = this.boardRenderer.getMetrics().cellW * SNAP_RADIUS_RATIO;
+    const cellW = this.boardRenderer.getMetrics().cellW;
+    const snapRadius = cellW * SNAP_RADIUS_RATIO;
     const dist = Math.hypot(
       visualCenter.x - targetCenter.x,
       visualCenter.y - targetCenter.y
     );
 
     const inSnapZone = dist <= snapRadius;
+    const showHint = shouldShowSnapHint(dist, cellW, this.snapHintLevel);
     act.inSnapZone = inSnapZone;
-    this.boardRenderer.setHighlightPiece(inSnapZone ? act.piece : null);
-    this.dragOverlay.setInSnapZone(inSnapZone);
+    act.snapHintActive = showHint;
+    this.boardRenderer.setHighlightPiece(showHint ? act.piece : null);
+    this.dragOverlay.setInSnapZone(showHint);
   }
 
   private handleGlobalPointerEnd(e: PointerEvent, cancelled: boolean): void {

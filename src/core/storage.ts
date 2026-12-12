@@ -1,4 +1,4 @@
-import type { SavedProgress } from './types';
+import type { SavedProgress, SnapHintLevel } from './types';
 
 const PROGRESS_KEY_PREFIX = 'linus_puzzle_progress_v1::';
 const PREFS_KEY = 'linus_puzzle_prefs_v1';
@@ -8,6 +8,7 @@ export interface UserPrefs {
   lastDifficultyId: string;
   showGuide: boolean;
   muted: boolean;
+  snapHintLevel: SnapHintLevel;
 }
 
 export function loadPrefs(): Partial<UserPrefs> {

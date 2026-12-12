@@ -6,14 +6,23 @@ import {
   listStoredPhotos,
   type StoredPhotoRecord,
 } from '../core/photoStore';
-import { BUILTIN_PUZZLES, DIFFICULTIES } from '../core/puzzles';
+import { BUILTIN_PUZZLES, DIFFICULTIES, SNAP_HINT_OPTIONS } from '../core/puzzles';
 import { loadProgress } from '../core/storage';
 import { triggerAllPointerResets } from '../core/touchDefense';
-import type { DifficultyOption, PuzzleDefinition } from '../core/types';
+import type {
+  DifficultyOption,
+  PuzzleDefinition,
+  SnapHintLevel,
+} from '../core/types';
 
 export interface GalleryModalCallbacks {
-  getSelection: () => { puzzleId: string; difficulty: DifficultyOption };
+  getSelection: () => {
+    puzzleId: string;
+    difficulty: DifficultyOption;
+    snapHintLevel: SnapHintLevel;
+  };
   onSelectDifficulty: (difficulty: DifficultyOption) => void;
+  onSelectSnapHint: (level: SnapHintLevel) => void;
   onSelectBuiltin: (puzzle: PuzzleDefinition) => void;
   onSelectStoredPhoto: (photo: StoredPhotoRecord) => void;
   onUploadPhoto: (file: File) => void;
@@ -26,7 +35,8 @@ export interface GalleryModalCallbacks {
 
 /**
  * Manages the Gallery, My Photos (IndexedDB), Difficulty Selector,
- * and Storage & Offline Cache panel, including thumbnail Object URL cleanup.
+ * Magnetic Snap Hint Selector, and Storage & Offline Cache panel,
+ * including thumbnail Object URL cleanup.
  */
 export class GalleryModal {
   private modalEl: HTMLElement;
@@ -35,6 +45,8 @@ export class GalleryModal {
   private myPhotosEmptyEl: HTMLElement;
   private myPhotosQuotaPillEl: HTMLElement;
   private difficultyRowEl: HTMLElement;
+  private snapHintRowEl: HTMLElement;
+  private snapHintDescEl: HTMLElement;
   private customPhotoInput: HTMLInputElement;
   private offlineStatusBadgeEl: HTMLElement;
   private storageMeterFillEl: HTMLElement;
@@ -53,6 +65,8 @@ export class GalleryModal {
     myPhotosEmptyEl: HTMLElement;
     myPhotosQuotaPillEl: HTMLElement;
     difficultyRowEl: HTMLElement;
+    snapHintRowEl: HTMLElement;
+    snapHintDescEl: HTMLElement;
     customPhotoInput: HTMLInputElement;
     offlineStatusBadgeEl: HTMLElement;
     storageMeterFillEl: HTMLElement;
@@ -69,6 +83,8 @@ export class GalleryModal {
     this.myPhotosEmptyEl = opts.myPhotosEmptyEl;
     this.myPhotosQuotaPillEl = opts.myPhotosQuotaPillEl;
     this.difficultyRowEl = opts.difficultyRowEl;
+    this.snapHintRowEl = opts.snapHintRowEl;
+    this.snapHintDescEl = opts.snapHintDescEl;
     this.customPhotoInput = opts.customPhotoInput;
     this.offlineStatusBadgeEl = opts.offlineStatusBadgeEl;
     this.storageMeterFillEl = opts.storageMeterFillEl;
@@ -133,12 +149,40 @@ export class GalleryModal {
     this.thumbUrls = [];
   }
 
+  private renderSnapHintControls(activeLevel: SnapHintLevel): void {
+    const activeOption =
+      SNAP_HINT_OPTIONS.find((item) => item.id === activeLevel) ?? SNAP_HINT_OPTIONS[0];
+    this.snapHintDescEl.textContent = activeOption.description;
+
+    this.snapHintRowEl.innerHTML = '';
+    for (const opt of SNAP_HINT_OPTIONS) {
+      const isSelected = opt.id === activeLevel;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `snap-hint-chip ${isSelected ? 'is-active' : ''}`;
+      btn.dataset.snapHint = opt.id;
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', String(isSelected));
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => {
+        if (opt.id === this.callbacks.getSelection().snapHintLevel) return;
+        this.callbacks.onSelectSnapHint(opt.id);
+        this.renderSnapHintControls(opt.id);
+      });
+      this.snapHintRowEl.appendChild(btn);
+    }
+  }
+
   public async refresh(): Promise<void> {
     const isOffline = navigator.onLine === false;
     this.syncOnlineStatus(isOffline);
     this.revokeThumbUrls();
 
-    const { puzzleId: activePuzzleId, difficulty } = this.callbacks.getSelection();
+    const {
+      puzzleId: activePuzzleId,
+      difficulty,
+      snapHintLevel,
+    } = this.callbacks.getSelection();
 
     // 1. Difficulty chips
     this.difficultyRowEl.innerHTML = '';
@@ -146,6 +190,7 @@ export class GalleryModal {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `diff-chip ${diff.id === difficulty.id ? 'is-active' : ''}`;
+      btn.dataset.difficultyId = diff.id;
       btn.textContent = `${diff.label} (${diff.cols}×${diff.rows})`;
       btn.addEventListener('click', () => {
         if (diff.id === difficulty.id) return;
@@ -154,6 +199,9 @@ export class GalleryModal {
       });
       this.difficultyRowEl.appendChild(btn);
     }
+
+    // 1b. Magnetic snap hint selector
+    this.renderSnapHintControls(snapHintLevel);
 
     // 2. Stored "My Photos" library from IndexedDB
     const storedPhotos = await listStoredPhotos();

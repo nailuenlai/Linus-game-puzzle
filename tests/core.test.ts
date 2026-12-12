@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { clusterPieceColors, rgbToHsl } from '../src/core/colorClustering';
 import { generateEdgeGrid } from '../src/core/jigsawGeometry';
 import { formatBytes, selectPhotosToEvict } from '../src/core/photoStore';
+import {
+  DIFFICULTIES,
+  SNAP_RADIUS_RATIO,
+  getSnapHintRadius,
+  shouldShowSnapHint,
+} from '../src/core/puzzles';
 
 describe('jigsawGeometry', () => {
   it('generates flat outer edges and complementary interior edges', () => {
@@ -120,5 +126,40 @@ describe('photoStore LRU quota & formatting', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(184 * 1024)).toBe('184 KB');
     expect(formatBytes(2.5 * 1024 * 1024)).toBe('2.5 MB');
+  });
+});
+
+describe('difficulties & magnetic snap hint levels', () => {
+  it('includes a ~100-piece (8x12 = 96) portrait option with valid geometry', () => {
+    const large = DIFFICULTIES.find((d) => d.id === '8x12');
+    expect(large).toBeDefined();
+    expect(large?.cols).toBe(8);
+    expect(large?.rows).toBe(12);
+    expect(large?.total).toBe(96);
+
+    const grid = generateEdgeGrid(large!.rows, large!.cols, 'jiufen::8x12');
+    expect(grid.length).toBe(12);
+    expect(grid[0].length).toBe(8);
+  });
+
+  it('scales snap hint radius for high, medium (half), and low (disabled)', () => {
+    const cellW = 100;
+    const highRadius = getSnapHintRadius(cellW, 'high');
+    const medRadius = getSnapHintRadius(cellW, 'medium');
+    const lowRadius = getSnapHintRadius(cellW, 'low');
+
+    expect(highRadius).toBeCloseTo(cellW * SNAP_RADIUS_RATIO, 6);
+    expect(medRadius).toBeCloseTo(highRadius / 2, 6);
+    expect(lowRadius).toBe(0);
+
+    // Distance between 21px and 42px: high shows hint, medium & low do not
+    expect(shouldShowSnapHint(30, cellW, 'high')).toBe(true);
+    expect(shouldShowSnapHint(30, cellW, 'medium')).toBe(false);
+    expect(shouldShowSnapHint(30, cellW, 'low')).toBe(false);
+
+    // Distance <= 21px: high & medium show hint, low still completely disabled
+    expect(shouldShowSnapHint(15, cellW, 'high')).toBe(true);
+    expect(shouldShowSnapHint(15, cellW, 'medium')).toBe(true);
+    expect(shouldShowSnapHint(0, cellW, 'low')).toBe(false);
   });
 });

@@ -54,6 +54,15 @@ export interface DifficultyOption {
   total: number;
 }
 
+export type SnapHintLevel = 'high' | 'medium' | 'low';
+
+export interface SnapHintOption {
+  id: SnapHintLevel;
+  label: string;
+  description: string;
+  radiusMultiplier: number;
+}
+
 export type ViewMode = 'board' | 'table';
 
 export interface BoardMetrics {

@@ -1,4 +1,9 @@
-import type { DifficultyOption, PuzzleDefinition } from './types';
+import type {
+  DifficultyOption,
+  PuzzleDefinition,
+  SnapHintLevel,
+  SnapHintOption,
+} from './types';
 
 export const BUILTIN_PUZZLES: PuzzleDefinition[] = [
   {
@@ -36,7 +41,37 @@ export const DIFFICULTIES: DifficultyOption[] = [
   { id: '4x6', label: '24 片', cols: 4, rows: 6, total: 24 },
   { id: '5x7', label: '35 片', cols: 5, rows: 7, total: 35 },
   { id: '6x8', label: '48 片', cols: 6, rows: 8, total: 48 },
+  { id: '8x12', label: '96 片', cols: 8, rows: 12, total: 96 },
 ];
 
 export const DEFAULT_DIFFICULTY_ID = '4x6';
 export const DEFAULT_PUZZLE_ID = 'jiufen';
+
+export const SNAP_RADIUS_RATIO = 0.42; // 42% of board cell width (within 35%-45% spec)
+
+export const SNAP_HINT_OPTIONS: ReadonlyArray<SnapHintOption> = [
+  { id: 'high', label: '高', description: '標準提示距離', radiusMultiplier: 1 },
+  { id: 'medium', label: '中', description: '提示距離縮短一半', radiusMultiplier: 0.5 },
+  { id: 'low', label: '低', description: '完全關閉提示', radiusMultiplier: 0 },
+];
+
+export const DEFAULT_SNAP_HINT_LEVEL: SnapHintLevel = 'high';
+
+export function isSnapHintLevel(value: unknown): value is SnapHintLevel {
+  return value === 'high' || value === 'medium' || value === 'low';
+}
+
+export function getSnapHintRadius(cellW: number, level: SnapHintLevel): number {
+  const option = SNAP_HINT_OPTIONS.find((item) => item.id === level);
+  const multiplier = option ? option.radiusMultiplier : 1;
+  return cellW * SNAP_RADIUS_RATIO * multiplier;
+}
+
+export function shouldShowSnapHint(
+  dist: number,
+  cellW: number,
+  level: SnapHintLevel
+): boolean {
+  if (level === 'low') return false;
+  return dist <= getSnapHintRadius(cellW, level);
+}
